@@ -22,12 +22,15 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           build_number="$(date -u +%Y%m%d)01"
+          # Swift 6.3.3 in Xcode 26.6 crashes in EarlyPerfInliner on BitmapDecodeAdmission.deinit.
           xcodebuild archive \
             -project 'ehviewer apple.xcodeproj' \
             -scheme 'ehviewer apple' \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/EhViewer.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
+            SWIFT_OPTIMIZATION_LEVEL=-Onone \
+            SWIFT_COMPILATION_MODE=singlefile \
             COMPILER_INDEX_STORE_ENABLE=NO \
             MARKETING_VERSION=1.4.0 \
             CURRENT_PROJECT_VERSION="$build_number"
