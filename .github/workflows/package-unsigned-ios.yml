@@ -1,0 +1,47 @@
+name: Package unsigned iOS IPA
+
+on:
+  push:
+    branches: [copy-torrent-magnet]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Archive without signing
+        shell: bash
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          build_number="$(date -u +%Y%m%d)01"
+          xcodebuild archive \
+            -project 'ehviewer apple.xcodeproj' \
+            -scheme 'ehviewer apple' \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/EhViewer.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            MARKETING_VERSION=1.4.0 \
+            CURRENT_PROJECT_VERSION="$build_number"
+      - name: Package for Sideloadly
+        shell: bash
+        run: |
+          app="$RUNNER_TEMP/EhViewer.xcarchive/Products/Applications/ehviewer apple.app"
+          test -f "$app/Info.plist"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          ditto "$app" "$RUNNER_TEMP/ipa/Payload/EhViewer.app"
+          ditto -c -k --keepParent "$RUNNER_TEMP/ipa/Payload" "$RUNNER_TEMP/EhViewer.ipa"
+          unzip -tq "$RUNNER_TEMP/EhViewer.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EhViewer-unsigned
+          path: ${{ runner.temp }}/EhViewer.ipa
+          if-no-files-found: error

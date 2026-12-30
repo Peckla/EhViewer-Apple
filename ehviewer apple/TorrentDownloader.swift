@@ -57,6 +57,19 @@ final class TorrentDownloader {
         return directory.appendingPathComponent((name.isEmpty ? "torrent" : name) + ".torrent", isDirectory: false)
     }
 
+    /// Use the tracker URL when it carries a full hash, otherwise fetch the metainfo.
+    func magnetLink(for torrent: TorrentInfo, galleryID: Int64) async throws -> String {
+        guard let url = URL(string: torrent.url) else { throw EhError.invalidUrl }
+        if let link = TorrentMagnet.link(from: url, name: torrent.name, galleryID: galleryID) {
+            return link
+        }
+        let data = try await fetch(url)
+        guard let link = TorrentMagnet.link(for: data, name: torrent.name, galleryID: galleryID) else {
+            throw EhError.parseError("Invalid torrent metainfo")
+        }
+        return link
+    }
+
     /// downLoadPlanB + DownloadTorrentManager.download. False when the same torrent is still
     /// downloading (the caller says 正在下载…… 请稍后再试). An existing file reports done at once.
     @discardableResult

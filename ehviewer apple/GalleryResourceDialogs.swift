@@ -29,6 +29,7 @@ private struct GalleryLoadingList: View {
 
     let phase: Phase
     let identifier: String
+    var onCopyMagnet: ((Int) -> Void)? = nil
     let onSelect: (Int) -> Void
 
     var body: some View {
@@ -50,18 +51,28 @@ private struct GalleryLoadingList: View {
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(rows.indices, id: \.self) { index in
-                            Button { onSelect(index) } label: {
-                                Text(verbatim: rows[index])
-                                    .font(.system(size: EhDialogMetrics.messageSize))
-                                    .foregroundStyle(EhColor.textPrimary)
-                                    .frame(maxWidth: .infinity, minHeight: EhDialogMetrics.rowHeight,
-                                           alignment: .leading)
-                                    .padding(.horizontal, EhDialogMetrics.padding)
-                                    .padding(.vertical, 6)
-                                    .contentShape(Rectangle())
+                            HStack(spacing: 0) {
+                                Button { onSelect(index) } label: {
+                                    Text(verbatim: rows[index])
+                                        .font(.system(size: EhDialogMetrics.messageSize))
+                                        .foregroundStyle(EhColor.textPrimary)
+                                        .frame(maxWidth: .infinity, minHeight: EhDialogMetrics.rowHeight,
+                                               alignment: .leading)
+                                        .padding(.horizontal, EhDialogMetrics.padding)
+                                        .padding(.vertical, 6)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("\(identifier)-item-\(index)")
+                                if let onCopyMagnet {
+                                    Button("复制磁力链接") { onCopyMagnet(index) }
+                                        .buttonStyle(.borderless)
+                                        .font(.footnote)
+                                        .fixedSize()
+                                        .padding(.trailing, EhDialogMetrics.padding)
+                                        .accessibilityIdentifier("\(identifier)-copy-magnet-\(index)")
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("\(identifier)-item-\(index)")
                         }
                     }
                 }
@@ -89,6 +100,7 @@ struct TorrentListDialog: View {
     let onClose: () -> Void
 
     @State private var error: String?
+    @State private var copyingTorrentURLs: Set<String> = []
 
     private var phase: GalleryLoadingList.Phase {
         if let error { return .message(error) }
@@ -99,12 +111,28 @@ struct TorrentListDialog: View {
 
     var body: some View {
         EhAlertDialog(title: "种子", identifier: "gallery-torrent-dialog", onCancel: onClose) {
-            GalleryLoadingList(phase: phase, identifier: "gallery-torrent") { index in
+            GalleryLoadingList(phase: phase, identifier: "gallery-torrent", onCopyMagnet: copyMagnet) { index in
                 guard let torrents, index < torrents.count else { return }
                 onPick(torrents[index])
             }
         }
         .task { await load() }
+    }
+
+    private func copyMagnet(at index: Int) {
+        guard let torrents, torrents.indices.contains(index) else { return }
+        let torrent = torrents[index]
+        guard copyingTorrentURLs.insert(torrent.url).inserted else { return }
+        Task {
+            defer { copyingTorrentURLs.remove(torrent.url) }
+            do {
+                let link = try await TorrentDownloader.shared.magnetLink(for: torrent, galleryID: gid)
+                GalleryActionService.shared.copyGalleryText(link)
+                EhToast.success("已复制磁力链接")
+            } catch {
+                EhToast.info("复制磁力链接失败，请稍后重试")
+            }
+        }
     }
 
     private func load() async {
